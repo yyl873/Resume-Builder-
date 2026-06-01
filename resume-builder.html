@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Resume Builder — 简历制作工具</title>
+<link rel="stylesheet" href="resume-builder.css">
+</head>
+<body>
+<!-- Top Bar -->
+<header id="topbar">
+  <span class="logo">📄 Resume Builder</span>
+  <button id="btn-undo" title="撤销 (Ctrl+Z)" disabled>↩</button>
+  <button id="btn-redo" title="重做 (Ctrl+Y)" disabled>↪</button>
+  <button id="btn-ai-chat" title="AI助手">💬 AI助手</button>
+  <select id="resume-selector" title="切换简历"></select>
+  <button id="btn-new-resume" title="新建简历">+ 新建</button>
+  <button id="btn-import" title="智能导入">📥 导入</button>
+  <div class="spacer"></div>
+  <select id="template-selector" title="模板切换"></select>
+  <button id="btn-ats" title="ATS友好模式">🤖 ATS</button>
+  <button id="btn-history" title="版本历史">🕐</button>
+  <button id="btn-spell" title="拼写检查">🔍</button>
+  <button id="btn-settings" title="LLM API 设置">⚙️</button>
+  <div class="dropdown" id="view-dropdown">
+    <button class="dropdown-toggle" id="btn-view">👁 视图 <span class="arrow">▼</span></button>
+    <div class="dropdown-menu" id="view-menu">
+      <button id="btn-view-theme">🌙 深色模式</button>
+    </div>
+  </div>
+</header>
+
+<!-- Main Content -->
+<div id="main">
+  <!-- Editor Panel -->
+  <div id="editor-panel">
+
+    <!-- AI Onboarding Hint (above both chat & editor) -->
+    <div class="ai-onboarding" id="ai-onboarding" style="display:none">
+      <div class="ai-onboarding-content">
+        <span class="ai-onboarding-icon">🌸</span>
+        <span>试试 <strong>AI简历助手</strong> 吧！可以帮你润色、分析和优化简历哦~</span>
+        <button class="btn btn-sm" id="btn-onboarding-setup">🔑 快速配置</button>
+        <button class="ai-onboarding-close" id="btn-onboarding-close">✕</button>
+      </div>
+    </div>
+
+    <!-- AI Chat Panel (PRIMARY — fills the panel) -->
+    <div id="chat-panel" class="open">
+      <div class="chat-header">
+        <span>🌸 AI 简历助手 · 小乖</span>
+        <span id="chat-model-badge"></span>
+        <div class="chat-header-actions">
+          <button class="chat-mini-btn" id="btn-chat-clear" title="清空对话">🗑</button>
+        </div>
+      </div>
+      <div class="chat-quick-prompts">
+        <button data-prompt="match">📋 匹配度分析</button>
+        <button data-prompt="improve">✏️ 优化表达</button>
+        <button data-prompt="keywords">🔑 提取关键词</button>
+        <button data-prompt="summary">📝 改自我评价</button>
+      </div>
+      <div class="chat-messages" id="chat-messages"></div>
+      <div class="chat-input-row">
+        <label class="chat-attach-label" title="附带当前简历内容">
+          <input type="checkbox" id="chat-attach-resume" checked> 📎
+        </label>
+        <textarea id="chat-input" placeholder="和我聊聊你的简历吧~" rows="1"></textarea>
+        <button id="btn-chat-send">发送</button>
+      </div>
+      <div class="chat-switch-bar">
+        <button class="btn-switch-editor" id="btn-switch-editor">
+          <span>📝</span> 我想手动编辑简历
+        </button>
+      </div>
+    </div>
+
+    <!-- Editor (slide-up panel, hidden by default) -->
+    <div id="editor-scroll">
+      <div class="panel-header">
+        <span>✏️ 简历编辑</span>
+        <div class="ai-edit-actions" id="ai-edit-actions" style="display:none">
+          <button class="ai-edit-btn" data-ai-action="polish" title="AI帮你润色选中的内容">✨ 润色</button>
+          <button class="ai-edit-btn" data-ai-action="suggest" title="AI给你改进建议">💡 建议</button>
+          <button class="ai-edit-btn" data-ai-action="expand" title="AI帮你扩写">📝 扩写</button>
+          <button class="ai-edit-btn" data-ai-action="summarize" title="AI帮你精简">🎯 精简</button>
+        </div>
+        <button class="btn-switch-chat" id="btn-switch-chat" title="返回AI助手">
+          <span>🌸</span> 返回小乖
+        </button>
+      </div>
+      <!-- Dynamic form sections inserted here by JS -->
+    </div>
+  </div>
+
+  <!-- Resize Handle -->
+  <div id="resize-handle"></div>
+
+  <!-- Preview Panel -->
+  <div id="preview-panel">
+    <div id="preview-toolbar">
+      <button class="btn btn-primary" id="btn-compress">📐 压缩到一页</button>
+      <button class="btn" id="btn-restore">↩ 还原排版</button>
+      <button class="btn" id="btn-style-panel">🎨 样式设置</button>
+      <div class="dropdown" id="export-dropdown">
+        <button class="dropdown-toggle" id="btn-export">📤 导出 <span class="arrow">▼</span></button>
+        <div class="dropdown-menu" id="export-menu">
+          <button id="btn-print">🖨 打印为PDF</button>
+          <button id="btn-image">📷 导出PNG图片</button>
+          <button id="btn-json-export">📄 导出JSON文件</button>
+        </div>
+      </div>
+      <div id="preview-zoom-toolbar">
+        <button id="btn-zoom-out" title="缩小">−</button>
+        <span id="preview-zoom-display">100%</span>
+        <button id="btn-zoom-in" title="放大">+</button>
+        <button id="btn-zoom-reset" title="重置缩放">↺</button>
+      </div>
+    </div>
+    <div id="preview-wrapper" style="overflow:auto;flex:1;width:100%;display:flex;justify-content:center;align-items:flex-start">
+      <div id="preview-container"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Bottom Bar -->
+<footer id="bottombar">
+  <span id="status-save">💾 已保存</span>
+  <span id="status-stats">字数: 0 | 阅读: ~0分钟</span>
+</footer>
+
+<!-- Modals (hidden by default) -->
+<div class="modal-overlay" id="modal-overlay">
+  <div class="modal" id="modal-content"></div>
+</div>
+
+<script src="resume-builder.js"></script>
+</body></html>
