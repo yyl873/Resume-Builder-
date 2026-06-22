@@ -1230,7 +1230,12 @@ const UI = {
         const field = path[2];
         const list = Store.data[listKey];
         if (list && list[idx]) {
-          list[idx][field] = el.value;
+          // skills items are comma-separated → array
+          if (listKey === 'skills' && field === 'items') {
+            list[idx][field] = el.value.split(',').map(s => s.trim()).filter(Boolean);
+          } else {
+            list[idx][field] = el.value;
+          }
           // Date validation visual
           if (el.dataset.date === 'true') {
             if (listKey === 'experiences') {
@@ -1691,6 +1696,7 @@ const UI = {
 
   // --- Full refresh (switch resume, etc.) ---
   fullRefresh() {
+    this.buildEditor();
     this.populateForms();
     this.updatePreview();
     this._updateResumeSelector();
@@ -2005,6 +2011,8 @@ const UI = {
     Store.resumes.push(newResume);
     Store.activeId = id;
     Store.markDirty();
+    this._clearHistory();
+    this._switchToEditor();
     this.fullRefresh();
   },
 
@@ -3173,9 +3181,7 @@ ${text}`;
     };
     snapshots.push(snapshot);
     if (snapshots.length > CONFIG.MAX_SNAPSHOTS) snapshots.shift();
-    try {
-      localStorage.setItem(CONFIG.LS_SNAPSHOT_PREFIX + Store.activeId, JSON.stringify(snapshots));
-    } catch(e) { /* silently fail */ }
+    this._saveSnapshots(snapshots);
   },
 
   _getSnapshots() {
@@ -3191,32 +3197,89 @@ ${text}`;
 
     const overlay = document.getElementById('modal-overlay');
     const content = document.getElementById('modal-content');
-    content.innerHTML = `<h3>📋 版本历史（最近5个快照）</h3>
-      <div style="max-height:300px;overflow-y:auto">${snapshots.map((s, i) =>
+    const renderList = () => {
+      const updated = this._getSnapshots();
+      if (!updated.length) { alert('版本历史已清空'); overlay.classList.remove('active'); return; }
+      content.querySelector('.snapshot-list').innerHTML = updated.map((s, i) =>
         `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--app-border)">
           <span>${s.label}</span>
-          <button class="btn btn-sm btn-primary restore-snapshot" data-index="${i}">恢复</button>
+          <div style="display:flex;gap:6px">
+            <button class="btn btn-sm btn-primary restore-snapshot" data-index="${i}">恢复</button>
+            <button class="btn btn-sm delete-snapshot" data-index="${i}" style="background:var(--app-danger);color:#fff">删除</button>
+          </div>
+        </div>`
+      ).join('');
+      bindButtons();
+    };
+    const bindButtons = () => {
+      content.querySelectorAll('.restore-snapshot').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const current = this._getSnapshots();
+          const snap = current[parseInt(btn.dataset.index)];
+          if (snap && snap.data) {
+            const activeIdx = Store.resumes.findIndex(r => r.id === Store.activeId);
+            if (activeIdx !== -1) {
+              Store.resumes[activeIdx] = { ...snap.data, id: Store.activeId, updatedAt: Date.now() };
+              Store.markDirty();
+              this.fullRefresh();
+            }
+          }
+          overlay.classList.remove('active');
+        });
+      });
+      content.querySelectorAll('.delete-snapshot').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (!confirm('确定删除此版本快照？')) return;
+          this._deleteSnapshot(parseInt(btn.dataset.index));
+          renderList();
+        });
+      });
+    };
+
+    content.innerHTML = `<h3>📋 版本历史（最近${CONFIG.MAX_SNAPSHOTS}个快照）</h3>
+      <div class="snapshot-list" style="max-height:300px;overflow-y:auto">${snapshots.map((s, i) =>
+        `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--app-border)">
+          <span>${s.label}</span>
+          <div style="display:flex;gap:6px">
+            <button class="btn btn-sm btn-primary restore-snapshot" data-index="${i}">恢复</button>
+            <button class="btn btn-sm delete-snapshot" data-index="${i}" style="background:var(--app-danger);color:#fff">删除</button>
+          </div>
         </div>`
       ).join('')}</div>
-      <div class="btn-row"><button class="btn" id="modal-close-snapshot">关闭</button></div>`;
+      <div class="btn-row" style="justify-content:space-between;margin-top:10px">
+        <button class="btn" id="btn-clear-snapshots" style="background:var(--app-danger);color:#fff">🗑 清空全部</button>
+        <button class="btn" id="modal-close-snapshot">关闭</button>
+      </div>`;
 
     overlay.classList.add('active');
-    content.querySelectorAll('.restore-snapshot').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const idx = parseInt(btn.dataset.index);
-        const snap = snapshots[idx];
-        if (snap && snap.data) {
-          const activeIdx = Store.resumes.findIndex(r => r.id === Store.activeId);
-          if (activeIdx !== -1) {
-            Store.resumes[activeIdx] = { ...snap.data, id: Store.activeId, updatedAt: Date.now() };
-            Store.markDirty();
-            this.fullRefresh();
-          }
-        }
-        overlay.classList.remove('active');
-      });
+    bindButtons();
+    content.querySelector('#btn-clear-snapshots').addEventListener('click', () => {
+      if (!confirm(`确定清空当前简历的全部 ${snapshots.length} 个版本快照？此操作不可恢复。`)) return;
+      this._clearSnapshots();
+      alert('版本历史已清空');
+      overlay.classList.remove('active');
     });
     content.querySelector('#modal-close-snapshot').addEventListener('click', () => overlay.classList.remove('active'));
+  },
+
+  _saveSnapshots(snapshots) {
+    try {
+      localStorage.setItem(CONFIG.LS_SNAPSHOT_PREFIX + Store.activeId, JSON.stringify(snapshots));
+    } catch(e) { /* silently fail */ }
+  },
+
+  _deleteSnapshot(index) {
+    const snapshots = this._getSnapshots();
+    if (index >= 0 && index < snapshots.length) {
+      snapshots.splice(index, 1);
+      this._saveSnapshots(snapshots);
+    }
+  },
+
+  _clearSnapshots() {
+    try {
+      localStorage.removeItem(CONFIG.LS_SNAPSHOT_PREFIX + Store.activeId);
+    } catch(e) { /* silently fail */ }
   },
 
   // --- Spell Check ---
