@@ -99,10 +99,12 @@ const LLM_PROVIDERS = {
 
 ## Key Design Decisions
 
-- **`data-field` binding**: Editor inputs use `data-field="experiences.0.company"`. On `input`, `UI._syncField()` parses the dotted path and sets `Store.active.data.experiences[0].company = value`.
+- **`data-field` binding**: Editor inputs use `data-field="experiences.0.company"`. On `input`, the delegated handler on `#editor-scroll` parses the dotted path, writes to `Store.data[path]`, and calls `updatePreview()`. **Skills special case**: `skills.N.items` is comma-separated in the input but stored as `string[]` — the handler splits by comma automatically.
 - **`data-section` / `data-index`**: All templates emit these on rendered elements enabling preview hover highlighting + click-to-navigate-to-editor.
 - **Template rendering**: Each template is a function `(data, style, sectionOrder) → HTML string`. Section order is determined by `resume.sectionOrder` (default: `['personal','experiences','education','projects','skills','customSections']`).
 - **Section reordering**: `initDragSort()` creates a panel-level SortableJS instance (`handle: '.sec-header'`). On drag end, reads DOM order → updates `Store.active.sectionOrder` → triggers `updatePreview()` + `populateForms()`.
+- **`buildEditor()` calling strategy**: Call ONLY when switching between different resumes (resume selector change, new/clone/delete resume, snapshot restore). Do NOT call from `fullRefresh()` — it's called before `fullRefresh()` at each resume-switch site. Never call during init more than once, and never during data-only operations (undo/redo, import, quick-fill).
+- **Version history (snapshots)**: Per-resume snapshots stored in `localStorage` keyed `resume-builder-snapshot-{activeId}`. Max 5 snapshots, auto-taken every 5 min via `takeSnapshot()`. The `showSnapshots()` modal supports restore, single delete, and clear-all. Helper methods: `_getSnapshots()`, `_saveSnapshots()`, `_deleteSnapshot(index)`, `_clearSnapshots()`. 
 - **Zoom**: `_scalePreview()` computes `autoScale * userZoom` where `autoScale = Math.min(1.5, scaleW, scaleH)` — fits A4 to container considering both dimensions, capped at 1.5x. Ctrl+Scroll and toolbar buttons.
 - **CDN libraries**: `html2canvas`, `SortableJS`, `Tesseract.js`, `pdfjs-dist` — loaded on-demand via `Utils.loadScript()` with 5s timeout.
 - **Dropdown menus**: Export and View dropdowns close on outside click via document-level handler.
@@ -187,4 +189,12 @@ npm run build:mac              # Build macOS .dmg → dist/
 
 ### Adding App Icon
 
-Replace `build/icon.ico` with a 256×256 `.ico` file. If missing, electron-builder falls back to the default Electron icon. Convert from PNG via ImageMagick: `convert icon.png -define icon:auto-resize=256,128,64,48,32,16 build/icon.ico`
+`build/icon.ico` must contain **multiple resolutions** (16, 24, 32, 48, 64, 128, 256) for proper display in all Windows contexts (taskbar, desktop, explorer). Single-size .ico causes generic/folder icon fallback. Generate via Python/Pillow:
+
+```python
+from PIL import Image
+base = Image.open('icon.png').resize((256,256), Image.LANCZOS)
+sizes = [(256,256),(128,128),(64,64),(48,48),(32,32),(24,24),(16,16)]
+icons = [base.resize(s, Image.LANCZOS) for s in sizes]
+icons[0].save('build/icon.ico', format='ICO', sizes=sizes, append_images=icons[1:])
+```
