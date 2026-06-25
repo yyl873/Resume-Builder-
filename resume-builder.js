@@ -1336,6 +1336,7 @@ const UI = {
       Store.activeId = e.target.value;
       Store.markDirty();
       this._clearHistory();
+      this.buildEditor();
       this.fullRefresh();
     });
 
@@ -1696,7 +1697,6 @@ const UI = {
 
   // --- Full refresh (switch resume, etc.) ---
   fullRefresh() {
-    this.buildEditor();
     this.populateForms();
     this.updatePreview();
     this._updateResumeSelector();
@@ -2013,6 +2013,7 @@ const UI = {
     Store.markDirty();
     this._clearHistory();
     this._switchToEditor();
+    this.buildEditor();
     this.fullRefresh();
   },
 
@@ -3048,6 +3049,7 @@ ${text}`;
       Store.resumes.push(clone);
       Store.activeId = clone.id;
       Store.markDirty();
+      this.buildEditor();
       this.fullRefresh();
     } else if (action === 'delete') {
       if (Store.resumes.length <= 1) { alert('不能删除最后一份简历'); return; }
@@ -3055,6 +3057,7 @@ ${text}`;
         Store.resumes.splice(idx, 1);
         if (Store.activeId === id) Store.activeId = Store.resumes[0].id;
         Store.markDirty();
+        this.buildEditor();
         this.fullRefresh();
       }
     }
@@ -3221,6 +3224,7 @@ ${text}`;
             if (activeIdx !== -1) {
               Store.resumes[activeIdx] = { ...snap.data, id: Store.activeId, updatedAt: Date.now() };
               Store.markDirty();
+              this.buildEditor();
               this.fullRefresh();
             }
           }
